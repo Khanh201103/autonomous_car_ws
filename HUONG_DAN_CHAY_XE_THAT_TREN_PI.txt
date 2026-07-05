@@ -1,0 +1,378 @@
+HUONG DAN CHAY XE THAT TREN RASPBERRY PI
+========================================
+
+THONG TIN HE THONG
+------------------
+
+- Raspberry Pi 4 Model B.
+- Ubuntu Desktop 22.04.5 LTS ARM64.
+- Username: duy
+- Hostname: duy-desktop
+- IP hien tai: 192.168.1.6
+- Workspace: /home/duy/autonomous_car_ws
+- ROS 2: Humble
+- Nucleo baudrate: 19200
+
+Canh bao:
+
+- Ke banh xe len khoi mat dat trong tat ca cac buoc kiem tra.
+- Phai co cach ngat nguon motor vat ly ngay lap tuc.
+- Khong mo Serial Monitor khi ROS dang su dung Nucleo.
+- Khong chay hai chuong trinh serial cung luc.
+- Chi chay that sau khi ca camera va Nucleo deu duoc nhan dung.
+
+
+BUOC 1: CAM THIET BI
+--------------------
+
+1. Tat nguon motor.
+2. Cam camera USB vao Pi.
+3. Cam cap USB cua Nucleo vao Pi.
+4. Bat Pi va doi he thong khoi dong xong.
+5. Van de banh xe tren cao, chua dat xe xuong dat.
+
+
+BUOC 2: MO TERMINAL VA NAP ROS
+------------------------------
+
+Chay truc tiep tren Pi Desktop, hoac ket noi tu laptop:
+
+ssh duy@192.168.1.6
+
+Trong terminal tren Pi:
+
+source /opt/ros/humble/setup.bash
+source /home/duy/autonomous_car_ws/install/setup.bash
+
+Neu chay lenh qua SSH nhung muon cua so hien tren man hinh Pi Desktop:
+
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+export DISPLAY=$(systemctl --user show-environment | sed -n 's/^DISPLAY=//p')
+export XAUTHORITY=$(systemctl --user show-environment | sed -n 's/^XAUTHORITY=//p')
+
+Kiem tra:
+
+echo $DISPLAY
+echo $XAUTHORITY
+
+Ubuntu Desktop hien tai phai tra ve DISPLAY=:0. Khong dat DISPLAY=:1.
+Neu mo terminal truc tiep tren Pi Desktop thi cac bien nay da co san.
+
+Kiem tra:
+
+ros2 pkg prefix car_control
+
+Ket qua phai la:
+
+/home/duy/autonomous_car_ws/install/car_control
+
+
+BUOC 3: KIEM TRA CAMERA VA NUCLEO
+--------------------------------
+
+Kiem tra camera:
+
+v4l2-ctl --list-devices
+ls -l /dev/video0
+
+Camera USB thuong phai co /dev/video0.
+
+Khong dung /dev/video10 den /dev/video31. Day la cac thiet bi codec/ISP
+noi bo cua Raspberry Pi, khong phai camera USB cua xe.
+
+Kiem tra Nucleo:
+
+ls -l /dev/ttyACM*
+
+Vi du:
+
+/dev/ttyACM0
+
+Xac nhan dung la STM32:
+
+udevadm info --query=property --name=/dev/ttyACM0 | grep -E 'ID_MODEL|ID_VENDOR'
+
+Neu Nucleo la /dev/ttyACM1 thi thay ttyACM0 bang ttyACM1 trong tat ca
+lenh ben duoi.
+
+Neu khong co /dev/video0 hoac /dev/ttyACM*, DUNG LAI va kiem tra cap USB.
+
+
+BUOC 4: TEST CAMERA VA NHAN DIEN, KHONG CHAY MOTOR
+-------------------------------------------------
+
+Lenh nay dung serial gia va tat motor bang phan mem:
+
+ros2 launch car_control full_video_drive_test.launch.py \
+  use_camera:=true \
+  camera_id:=0 \
+  camera_width:=640 \
+  camera_height:=480 \
+  camera_fps:=30.0 \
+  port:=/dev/ttyACM999 \
+  motor_enabled:=false \
+  normal_speed:=30 \
+  slow_speed:=15 \
+  sign_slow_distance:=50.0 \
+  sign_stop_distance:=10.0 \
+  obstacle_stop_distance:=15.0 \
+  steering_gain:=1.0 \
+  steering_offset:=0.0 \
+  invert_steering:=false \
+  show_debug_views:=true
+
+Chi dung show_debug_views:=true khi chay truc tiep trong terminal cua Pi
+Desktop. Neu chay qua SSH, dung:
+
+show_debug_views:=false
+
+Log dung can co:
+
+- Opened source: 640x480
+- lane_detection_node started
+- object_detection_node started
+- Lane steering angle: ...
+- Object=...
+- State=DISABLED, Speed=0
+- Switching to FAKE mode
+
+"Switching to FAKE mode" la dung trong rieng buoc test camera nay.
+
+Nhan Ctrl+C de dung.
+
+
+BUOC 5: TEST KET NOI NUCLEO VOI MOTOR DUNG
+-----------------------------------------
+
+Dam bao nguon motor dang tat hoac banh xe dang duoc ke cao.
+
+Terminal 1:
+
+source /opt/ros/humble/setup.bash
+source /home/duy/autonomous_car_ws/install/setup.bash
+
+ros2 run car_control serial_control_node --ros-args \
+  -p protocol:=nucleo \
+  -p port:=/dev/ttyACM0 \
+  -p baudrate:=19200 \
+  -p fake_serial:=false \
+  -p send_steering:=true
+
+Log bat buoc phai co:
+
+serial_control_node started REAL mode on /dev/ttyACM0,
+baud=19200, protocol=nucleo
+
+Neu log co "Switching to FAKE mode", DUNG LAI. ROS chua ket noi duoc Nucleo.
+
+Terminal 2, gui lenh dung motor:
+
+source /opt/ros/humble/setup.bash
+source /home/duy/autonomous_car_ws/install/setup.bash
+
+ros2 topic pub --once /motor_pwm std_msgs/msg/UInt8 "{data: 0}"
+
+Log Terminal 1 phai co:
+
+Serial Send: #1:0;;
+Controller: @1:ack;;
+
+Test dua banh lai ve goc 0, motor van dung:
+
+ros2 topic pub --once /steering_angle std_msgs/msg/Float32 "{data: 0.0}"
+
+Log phai co:
+
+Serial Send: #2:0;;
+Controller: @2:ack;;
+
+Nhan Ctrl+C o Terminal 1. Khi dung, node gui lai #1:0;;.
+
+
+BUOC 6: CHAY TOAN BO VOI NUCLEO NHUNG MOTOR BI TAT
+--------------------------------------------------
+
+Buoc nay kiem tra camera, nhan dien, quyet dinh va serial that trong khi
+motor van dung:
+
+ros2 launch car_control full_video_drive_test.launch.py \
+  use_camera:=true \
+  camera_id:=0 \
+  camera_width:=640 \
+  camera_height:=480 \
+  camera_fps:=30.0 \
+  port:=/dev/ttyACM0 \
+  motor_enabled:=false \
+  normal_speed:=30 \
+  slow_speed:=15 \
+  sign_slow_distance:=50.0 \
+  sign_stop_distance:=10.0 \
+  obstacle_stop_distance:=15.0 \
+  steering_gain:=1.0 \
+  steering_offset:=0.0 \
+  invert_steering:=false \
+  show_debug_views:=true
+
+Can thay:
+
+- serial_control_node started REAL mode
+- State=DISABLED, Speed=0
+- Serial Send: #1:0;;
+- Goc lai #2 thay doi theo lan duong
+- Controller tra ve ACK
+
+Neu banh lai quay nguoc huong mong muon, dung chuong trinh va doi:
+
+invert_steering:=true
+
+Neu banh khong nam thang khi goc nhan dien bang 0, hieu chinh:
+
+steering_offset:=...
+
+Vi du:
+
+steering_offset:=2.0
+
+Nhan Ctrl+C de dung.
+
+
+BUOC 7: CHAY XE THAT
+--------------------
+
+Chi thuc hien khi tat ca buoc 1 den 6 deu dat.
+
+Van de banh xe tren cao cho lan chay dau tien:
+
+ros2 launch car_control full_video_drive_test.launch.py \
+  use_camera:=true \
+  camera_id:=0 \
+  camera_width:=640 \
+  camera_height:=480 \
+  camera_fps:=30.0 \
+  port:=/dev/ttyACM0 \
+  motor_enabled:=true \
+  normal_speed:=30 \
+  slow_speed:=15 \
+  sign_slow_distance:=50.0 \
+  sign_stop_distance:=10.0 \
+  obstacle_stop_distance:=15.0 \
+  steering_gain:=1.0 \
+  steering_offset:=0.0 \
+  invert_steering:=false \
+  object_debug_width:=640 \
+  show_debug_views:=true
+
+Luu y quan trong:
+
+- Binh thuong: normal_speed:=30, gui #1:30;;.
+- Cach bien stop/red tu 10 cm den 50 cm: slow_speed:=15, gui #1:15;;.
+- Cach bien stop/red khong qua 10 cm: dung, gui #1:0;;.
+- Gap Parking-Sign, yellow hoac 9 trong 50 cm: chi giam xuong 15,
+  khong dung xe o moc 10 cm.
+- Gap Obstacles, car2 hoac person khong qua 15 cm: phanh uu tien,
+  gui #1:0;; ngay.
+- motor_enabled:=false luon gui toc do 0 de test an toan.
+- Cac gia tri 30, 15 la muc dieu khien Nucleo, khong phai km/h.
+- Goc lai Nucleo duoc gioi han tu -25 den 22 do.
+- object_debug_width:=640 thu nho cua so nhan dien bien bao de vua man hinh.
+
+Kiem tra:
+
+- Xe chay dung huong.
+- Banh lai quay dung huong lan duong.
+- Khong co bien/vat can gan: State=NORMAL, Speed=30.
+- Bien stop/red trong 50 cm: State=SLOW_SIGN, Speed=15.
+- Bien stop/red trong 10 cm: State=STOP_SIGN, Speed=0.
+- Parking-Sign/yellow/9 trong 50 cm: State=SLOW_SIGN, Speed=15.
+- Vat can/oto/nguoi trong 15 cm: State=STOP_OBSTACLE, Speed=0.
+
+Sau khi kiem tra tren gia ke an toan, moi dat xe xuong dat va thu o khu
+vuc trong, toc do thap, khong co nguoi dung truoc xe.
+
+
+DUNG XE VA DUNG CHUONG TRINH
+----------------------------
+
+Cach dung binh thuong:
+
+Nhan Ctrl+C trong terminal dang chay launch.
+
+serial_control_node se gui:
+
+#1:0;;
+
+Khong chi dua vao lenh phan mem de dung khan cap. Neu xe khong dung:
+
+1. Ngat nguon motor vat ly ngay.
+2. Rut nguon driver motor neu can.
+3. Sau do moi kiem tra terminal va cap USB.
+
+Khong dung lenh publish Speed=0 nhu mot nut dung khan cap khi decision_node
+van dang chay, vi decision_node co the tiep tuc publish lenh chay.
+
+
+LOI THUONG GAP
+--------------
+
+1. ros2: command not found
+
+source /opt/ros/humble/setup.bash
+source /home/duy/autonomous_car_ws/install/setup.bash
+
+2. Cannot open serial port /dev/ttyACM0
+
+- Kiem tra ls -l /dev/ttyACM*
+- Doi sang /dev/ttyACM1 neu can.
+- Rut va cam lai cap Nucleo.
+- Khong mo Serial Monitor.
+
+3. Switching to FAKE mode
+
+- Khong duoc chay xe that.
+- Day la dau hieu ROS khong ket noi duoc Nucleo.
+
+4. Cannot open video/camera source
+
+- Kiem tra v4l2-ctl --list-devices.
+- Camera USB phai xuat hien, thuong la /dev/video0.
+- Khong dung cac thiet bi /dev/video10 den /dev/video31.
+
+5. Loi cua so image_tools/display khi chay qua SSH
+
+Neu log co "Could not open X display", nap lai moi truong Desktop:
+
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+export DISPLAY=$(systemctl --user show-environment | sed -n 's/^DISPLAY=//p')
+export XAUTHORITY=$(systemctl --user show-environment | sed -n 's/^XAUTHORITY=//p')
+
+Kiem tra bang:
+
+xdpyinfo | head
+
+Neu khong can hien cua so, doi:
+
+show_debug_views:=false
+
+6. Permission denied voi camera hoac serial
+
+Kiem tra:
+
+groups
+
+Phai co ca:
+
+dialout video
+
+Neu vua duoc them group, logout va dang nhap lai.
+
+
+KIEM TRA SAU MOI LAN KHOI DONG PI
+--------------------------------
+
+hostname -I
+ls -l /dev/video0
+ls -l /dev/ttyACM*
+
+Sau do moi chay chuong trinh.

@@ -1,0 +1,399 @@
+HUONG DAN CHAY FULL CHUONG TRINH VOI NUCLEO STM32
+=================================================
+
+Chuong trinh gom:
+- Phat video test_map3.mp4.
+- Nhan dien lan duong.
+- Tinh goc danh lai.
+- Nhan dien bien bao va vat can.
+- Dung xe khi gap "stop" hoac "red" trong khoang 20 cm.
+- Gui toc do va goc lai tu ROS 2 den Nucleo.
+
+Giao thuc Nucleo:
+- Chay motor: #1:10;;
+- Dung motor: #1:0;;
+- Danh lai:   #2:angle;;
+- Baudrate: 19200
+- Moi lenh ket thuc bang CRLF.
+
+
+BUOC 1: DAM BAO AN TOAN
+-----------------------
+
+Ke banh xe len khoi mat dat truoc khi test.
+
+Khong chay chuong trinh serial khac cung luc.
+Khong mo Serial Monitor trong khi ROS dang chay.
+
+
+BUOC 2: CAM XE NUCLEO VAO MAY
+-----------------------------
+
+Cam cap USB STLink cua xe vao may.
+
+Kiem tra cong:
+
+ls /dev/ttyACM*
+
+Vi du:
+
+/dev/ttyACM0
+
+Kiem tra dung la STM32 STLink:
+
+udevadm info --query=property --name=/dev/ttyACM0 | grep ID_MODEL
+
+Ket qua dung:
+
+ID_MODEL=STM32_STLink
+
+Neu Nucleo la /dev/ttyACM1, thay ttyACM0 bang ttyACM1 trong cac lenh
+ben duoi.
+
+
+BUOC 3: BUILD ROS 2
+-------------------
+
+Mo terminal:
+
+cd /home/khanh/autonomous_car_ws
+source /opt/ros/humble/setup.zsh
+colcon build --packages-select car_camera car_perception car_decision car_control
+source install/setup.zsh
+
+Moi terminal ROS moi deu phai chay:
+
+source /opt/ros/humble/setup.zsh
+source /home/khanh/autonomous_car_ws/install/setup.zsh
+
+
+BUOC 4: KIEM TRA CAMERA HOAC VIDEO
+----------------------------------
+
+Kiem tra camera:
+
+ls /dev/video*
+
+Camera thuong la:
+
+/dev/video0
+
+Khi chay camera, dung:
+
+use_camera:=true camera_id:=0
+
+Video mac dinh:
+
+/home/khanh/Downloads/test_map3.mp4
+
+Kiem tra:
+
+ls -l /home/khanh/Downloads/test_map3.mp4
+
+
+BUOC 5: CHAY FULL CHUONG TRINH
+------------------------------
+
+Chay bang camera va Nucleo /dev/ttyACM0:
+
+ros2 launch car_control full_video_drive_test.launch.py \
+  use_camera:=true \
+  camera_id:=0 \
+  camera_width:=640 \
+  camera_height:=480 \
+  camera_fps:=30.0 \
+  port:=/dev/ttyACM0 \
+  motor_enabled:=true \
+  normal_speed:=30 \
+  slow_speed:=15 \
+  sign_slow_distance:=50.0 \
+  sign_stop_distance:=10.0 \
+  obstacle_stop_distance:=15.0 \
+  steering_gain:=1.0 \
+  steering_offset:=0.0 \
+  invert_steering:=false
+
+Chay bang camera va Nucleo /dev/ttyACM1:
+
+ros2 launch car_control full_video_drive_test.launch.py \
+  use_camera:=true \
+  camera_id:=0 \
+  camera_width:=640 \
+  camera_height:=480 \
+  camera_fps:=30.0 \
+  port:=/dev/ttyACM1 \
+  motor_enabled:=true \
+  normal_speed:=30 \
+  slow_speed:=15 \
+  sign_slow_distance:=50.0 \
+  sign_stop_distance:=10.0 \
+  obstacle_stop_distance:=15.0 \
+  steering_gain:=1.0 \
+  steering_offset:=0.0 \
+  invert_steering:=false
+
+Muon quay lai video test_map3, dung use_camera:=false.
+
+Luu y:
+- Binh thuong gui #1:30;;. Gan bien 50 cm gui #1:15;;.
+- Gan bien 10 cm hoac vat can/oto/nguoi 15 cm gui #1:0;;.
+- motor_enabled:=false luon gui #1:0;; de test an toan.
+- Goc lai duoc gui bang msgID 2.
+- Goc lai Nucleo duoc gioi han tu -25 den 22 do.
+- steering_gain tang/giam do nhay cua goc lai tu video.
+- steering_offset can chinh vi tri banh xe di thang.
+- Neu banh xe quay nguoc huong video, dung invert_steering:=true.
+
+
+BUOC 6: KIEM TRA LOG KET NOI
+----------------------------
+
+Ket noi thanh cong:
+
+serial_control_node started REAL mode on /dev/ttyACM0,
+baud=19200, protocol=nucleo
+
+Motor chay:
+
+Serial Send: #1:10;;
+Controller: @1:ack;;
+
+Motor dung:
+
+Serial Send: #1:0;;
+Controller: @1:ack;;
+
+Danh lai:
+
+Serial Send: #2:10;;
+Controller: @2:ack;;
+
+Gia tri sau #2 co the thay doi tu -25 den 22.
+
+
+BUOC 7: KIEM TRA BIEN BAO VA VAT CAN
+------------------------------------
+
+Khi khong co bien hoac vat can gan:
+
+State=NORMAL, Speed=30
+Serial Send: #1:30;;
+
+Khi bien "stop", den "red", "Parking-Sign", "yellow" hoac "9"
+trong khoang 10 den 50 cm:
+
+State=SLOW_SIGN, Speed=15
+Serial Send: #1:15;;
+
+Khi bien "stop" hoac den "red" nho hon hoac bang 10 cm:
+
+State=STOP_SIGN, Speed=0
+Serial Send: #1:0;;
+Controller: @1:ack;;
+
+Parking-Sign, yellow va 9 chi lam xe giam xuong 15, khong dung xe o
+moc 10 cm.
+
+Khi nhan dien Obstacles, car2 hoac person trong 15 cm:
+
+State=STOP_OBSTACLE, Speed=0
+Serial Send: #1:0;;
+
+
+BUOC 8: KIEM TRA CUA SO VIDEO
+-----------------------------
+
+Chuong trinh mo hai cua so:
+
+lane_debug_view
+- Hien thi lan duong.
+- Hien thi huong danh lai.
+
+object_debug_view
+- Hien thi bien bao/vat can.
+- Hien thi khoang cach uoc luong.
+
+
+BUOC 9: DUNG CHUONG TRINH
+-------------------------
+
+Nhan:
+
+Ctrl+C
+
+Khi tat, serial_control_node tu gui:
+
+#1:0;;
+
+Lenh nay dam bao motor dung truoc khi dong cong Nucleo.
+
+
+TEST RIENG KET NOI NUCLEO
+-------------------------
+
+Terminal 1:
+
+cd /home/khanh/autonomous_car_ws
+source /opt/ros/humble/setup.zsh
+source install/setup.zsh
+
+ros2 run car_control serial_control_node --ros-args \
+  -p protocol:=nucleo \
+  -p port:=/dev/ttyACM0 \
+  -p baudrate:=19200 \
+  -p send_steering:=true
+
+Terminal 2, gui lenh dung motor:
+
+source /opt/ros/humble/setup.zsh
+source /home/khanh/autonomous_car_ws/install/setup.zsh
+
+ros2 topic pub --once /motor_pwm std_msgs/msg/UInt8 "{data: 0}"
+
+Ket qua:
+
+Serial Send: #1:0;;
+Controller: @1:ack;;
+
+
+CHAY TREN RASPBERRY PI
+----------------------
+
+Pi hien tai:
+
+- Username: duy
+- Hostname: duy-desktop
+- IP: 192.168.1.6
+- He dieu hanh: Ubuntu 22.04.5 LTS ARM64
+- Workspace: /home/duy/autonomous_car_ws
+
+Ket noi tu laptop:
+
+ssh duy@192.168.1.6
+
+Moi terminal tren Pi:
+
+source /opt/ros/humble/setup.bash
+source /home/duy/autonomous_car_ws/install/setup.bash
+
+Neu chay qua SSH va muon hien cua so tren Pi Desktop:
+
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+export DISPLAY=$(systemctl --user show-environment | sed -n 's/^DISPLAY=//p')
+export XAUTHORITY=$(systemctl --user show-environment | sed -n 's/^XAUTHORITY=//p')
+
+Pi hien tai dung DISPLAY=:0, khong phai :1.
+
+Chay bang camera va Nucleo:
+
+ros2 launch car_control full_video_drive_test.launch.py \
+  use_camera:=true \
+  camera_id:=0 \
+  camera_width:=640 \
+  camera_height:=480 \
+  camera_fps:=30.0 \
+  port:=/dev/ttyACM0 \
+  motor_enabled:=true \
+  normal_speed:=30 \
+  slow_speed:=15 \
+  sign_slow_distance:=50.0 \
+  sign_stop_distance:=10.0 \
+  obstacle_stop_distance:=15.0 \
+  steering_gain:=1.0 \
+  steering_offset:=0.0 \
+  invert_steering:=false \
+  show_debug_views:=false
+
+Pi Server khong co giao dien, vi vay dung show_debug_views:=false.
+Neu Pi co Desktop va chay truc tiep tren man hinh, co the doi thanh true.
+
+Chay bang video tren Pi:
+
+ros2 launch car_control full_video_drive_test.launch.py \
+  use_camera:=false \
+  video_path:=/home/duy/Videos/test_map3.mp4 \
+  port:=/dev/ttyACM0 \
+  motor_enabled:=true \
+  normal_speed:=30 \
+  slow_speed:=15 \
+  sign_slow_distance:=50.0 \
+  sign_stop_distance:=10.0 \
+  obstacle_stop_distance:=15.0 \
+  show_debug_views:=false
+
+Kiem tra thiet bi truoc khi chay:
+
+ls -l /dev/video*
+ls -l /dev/ttyACM*
+
+Dung chuong trinh:
+
+Ctrl+C
+
+Gui goc lai 0:
+
+ros2 topic pub --once /steering_angle std_msgs/msg/Float32 "{data: 0.0}"
+
+Ket qua:
+
+Serial Send: #2:0;;
+Controller: @2:ack;;
+
+
+LOI THUONG GAP
+--------------
+
+1. Cannot open serial port
+
+- Kiem tra: ls /dev/ttyACM*
+- Dong chuong trinh dang giu cong serial.
+- Chay lai voi dung port.
+
+2. Node chuyen sang FAKE mode
+
+Port sai hoac dang bi chuong trinh khac giu.
+Khong tiep tuc test xe khi node dang o FAKE mode.
+
+3. Co "Serial Send" nhung khong co "@1:ack" hoac "@2:ack"
+
+- Kiem tra baudrate Nucleo la 19200.
+- Kiem tra firmware Nucleo dung khung #ID:value;;.
+- Kiem tra cap USB STLink.
+- Kiem tra khong co chuong trinh serial khac dang chay.
+
+4. Nhan dien bien bao nhung motor khong dung
+
+- Nhan bien phai la "stop" hoac "red".
+- Distance phai nho hon hoac bang 20.0.
+- Kiem tra log co Serial Send: #1:0;;.
+- Kiem tra Nucleo tra ve Controller: @1:ack;;.
+
+5. Xe khong danh lai
+
+- Kiem tra send_steering dang la true.
+- Kiem tra log co Serial Send: #2:angle;;.
+- Kiem tra Nucleo tra ve Controller: @2:ack;;.
+- Kiem tra co cau servo/dong co lai tren xe.
+
+
+CAC FILE CHINH
+--------------
+
+Camera:
+/home/khanh/autonomous_car_ws/src/car_camera/car_camera/video_camera_node.py
+
+Nhan dien lan:
+/home/khanh/autonomous_car_ws/src/car_perception/car_perception/lane_detection_node.py
+
+Nhan dien bien bao/vat can:
+/home/khanh/autonomous_car_ws/src/car_perception/car_perception/object_detection_node.py
+
+Decision:
+/home/khanh/autonomous_car_ws/src/car_decision/car_decision/decision_node.py
+
+Giao tiep Nucleo:
+/home/khanh/autonomous_car_ws/src/car_control/car_control/serial_control_node.py
+
+Launch full:
+/home/khanh/autonomous_car_ws/src/car_control/launch/full_video_drive_test.launch.py
